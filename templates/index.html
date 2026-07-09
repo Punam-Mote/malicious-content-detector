@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Malicious Content Detector</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+           background: #f0f2f5; color: #1a1a2e; min-height: 100vh; }
+
+    /* ── Nav ── */
+    header { background: #1a1a2e; color: #fff; padding: 14px 28px;
+             display: flex; align-items: center; justify-content: space-between;
+             box-shadow: 0 2px 8px rgba(0,0,0,.35); position: sticky; top: 0; z-index: 100; }
+    header h1 { font-size: 17px; font-weight: 600; }
+    header h1 span { color: #a78bfa; }
+    .nav-tabs { display: flex; gap: 4px; }
+    .nav-tab { padding: 7px 16px; border-radius: 6px; font-size: 13px; cursor: pointer;
+               color: #aaa; background: none; border: none; transition: all .15s; }
+    .nav-tab:hover { color: #fff; background: rgba(255,255,255,.08); }
+    .nav-tab.active { color: #fff; background: #7c3aed; }
+    .model-pill { font-size: 11px; background: rgba(167,139,250,.15);
+                  border: 1px solid rgba(167,139,250,.3); color: #a78bfa;
+                  padding: 4px 12px; border-radius: 20px; }
+
+    /* ── Pages ── */
+    .page { display: none; max-width: 1140px; margin: 0 auto; padding: 24px 20px; }
+    .page.active { display: block; }
+
+    /* ── Cards ── */
+    .card { background: #fff; border-radius: 12px; padding: 20px 22px;
+            box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 20px; }
+    .card-title { font-size: 13px; font-weight: 600; color: #666;
+                  text-transform: uppercase; letter-spacing: .06em; margin-bottom: 14px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; }
+    @media(max-width:760px) { .grid-2,.grid-3,.grid-4 { grid-template-columns: 1fr; } }
+
+    /* ── Analyse page layout ── */
+    .analyse-grid { display: grid; grid-template-columns: 1fr 320px; gap: 20px; }
+    @media(max-width:900px) { .analyse-grid { grid-template-columns: 1fr; } }
+
+    /* ── Form elements ── */
+    textarea { width: 100%; min-height: 120px; padding: 12px 14px; font-size: 14px;
+               font-family: inherit; border: 1.5px solid #e2e8f0; border-radius: 8px;
+               resize: vertical; line-height: 1.6; transition: border-color .2s; }
+    textarea:focus { outline: none; border-color: #7c3aed; }
+    .btn-row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    button { padding: 10px 22px; border-radius: 8px; font-size: 14px; font-weight: 500;
+             cursor: pointer; border: none; transition: all .15s; }
+    .btn-primary { background: #7c3aed; color: #fff; }
+    .btn-primary:hover { background: #6d28d9; }
+    .btn-primary:disabled { background: #c4b5fd; cursor: not-allowed; }
+    .btn-ghost { background: none; border: 1.5px solid #e2e8f0; color: #666;
+                 font-size: 12px; padding: 8px 14px; }
+    .btn-ghost:hover { border-color: #7c3aed; color: #7c3aed; }
+    .chip { font-size: 12px; padding: 5px 12px; background: #f3f4f6;
+            border: 1px solid #e5e7eb; border-radius: 20px; cursor: pointer;
+            color: #555; transition: all .15s; display: inline-block; margin: 3px 3px 0 0; }
+    .chip:hover { background: #ede9fe; border-color: #a78bfa; color: #7c3aed; }
+
+    /* ── Spinner ── */
+    .spinner-wrap { display: none; align-items: center; gap: 10px; margin-top: 10px; }
+    .spinner { width: 16px; height: 16px; border: 2px solid #e2e8f0;
+               border-top-color: #7c3aed; border-radius: 50%;
+               animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result ── */
+    #result { display: none; }
+    .verdict-banner { display: flex; align-items: center; gap: 16px;
+                      padding: 14px 18px; border-radius: 10px; margin-bottom: 16px; }
+    .verdict-score { font-size: 30px; font-weight: 700; line-height: 1;
+                     min-width: 48px; text-align: center; }
+    .verdict-score small { font-size: 12px; font-weight: 400; display: block; }
+    .verdict-text { font-size: 16px; font-weight: 600; }
+    .verdict-sub  { font-size: 12px; opacity: .72; margin-top: 2px; }
+    .v-low       { background: #f0fdf4; color: #166534; }
+    .v-moderate  { background: #fffbeb; color: #92400e; }
+    .v-high      { background: #fff7ed; color: #9a3412; }
+    .v-malicious { background: #fef2f2; color: #7f1d1d; }
+
+    /* ── Metric strip ── */
+    .metric-box { background: #f8fafc; border-radius: 8px; padding: 10px; text-align: center; }
+    .metric-val { font-size: 18px; font-weight: 600; color: #7c3aed; }
+    .metric-lbl { font-size: 11px; color: #888; margin-top: 2px; }
+
+    /* ── Flags ── */
+    .flag { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px;
+            background: #fff7ed; border-left: 3px solid #f59e0b;
+            border-radius: 6px; margin-bottom: 8px; font-size: 13px; }
+    .flag-cat { font-weight: 600; color: #92400e; white-space: nowrap; }
+    .flag-det { color: #78350f; }
+    .no-flag  { font-size: 13px; color: #16a34a; background: #f0fdf4;
+                padding: 10px 14px; border-radius: 6px; border-left: 3px solid #4ade80; }
+
+    /* ── Sidebar info ── */
+    .info-row { display: flex; justify-content: space-between; align-items: center;
+                font-size: 13px; padding: 6px 0; border-bottom: 1px solid #f3f4f6; }
+    .info-row:last-child { border-bottom: none; }
+    .info-key { color: #888; }
+    .info-val { font-weight: 500; }
+
+    /* ── Stat cards (overview) ── */
+    .stat-card { background: #fff; border-radius: 12px; padding: 18px 20px;
+                 box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .stat-num  { font-size: 28px; font-weight: 700; line-height: 1; }
+    .stat-lbl  { font-size: 12px; color: #888; margin-top: 4px; }
+    .stat-sub  { font-size: 11px; margin-top: 6px; padding: 3px 8px;
+                 border-radius: 4px; display: inline-block; }
+
+    /* ── Chart containers ── */
+    .chart-wrap { position: relative; }
+
+    /* ── Model table ── */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; padding: 8px 10px; font-size: 11px; color: #888;
+         font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+         border-bottom: 1px solid #f3f4f6; }
+    td { padding: 9px 10px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr.best-row td { background: #faf5ff; }
+    .bar-wrap { background: #e9d5ff; border-radius: 3px; height: 6px; margin-top: 4px; min-width: 60px; }
+    .bar-fill { background: #7c3aed; height: 6px; border-radius: 3px; }
+    .badge { font-size: 10px; padding: 2px 7px; border-radius: 10px;
+             font-weight: 600; display: inline-block; }
+    .badge-best { background: #ede9fe; color: #6d28d9; }
+    .badge-good { background: #f0fdf4; color: #16a34a; }
+
+    /* ── Confusion matrix ── */
+    .cm-grid { display: grid; grid-template-columns: auto 1fr 1fr;
+               grid-template-rows: auto 1fr 1fr; gap: 6px; max-width: 340px; }
+    .cm-label { font-size: 11px; font-weight: 600; color: #888; display: flex;
+                align-items: center; justify-content: center; padding: 6px; }
+    .cm-cell { border-radius: 8px; display: flex; flex-direction: column;
+               align-items: center; justify-content: center; padding: 14px 10px;
+               min-height: 80px; }
+    .cm-num  { font-size: 22px; font-weight: 700; }
+    .cm-sub  { font-size: 11px; margin-top: 4px; }
+    .cm-tp { background: #f0fdf4; color: #166534; }
+    .cm-tn { background: #eff6ff; color: #1e40af; }
+    .cm-fp { background: #fff7ed; color: #9a3412; }
+    .cm-fn { background: #fef2f2; color: #7f1d1d; }
+
+    /* ── Progress bars for metrics ── */
+    .metric-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .metric-row-lbl { font-size: 13px; font-weight: 500; min-width: 80px; }
+    .metric-row-bar { flex: 1; background: #e9d5ff; border-radius: 4px; height: 10px; }
+    .metric-row-fill { background: #7c3aed; border-radius: 4px; height: 10px; transition: width .8s; }
+    .metric-row-val { font-size: 13px; font-weight: 600; color: #7c3aed; min-width: 44px; text-align: right; }
+
+    /* ── Threat legend ── */
+    .threat-item { display: flex; align-items: center; gap: 10px; padding: 8px 0;
+                   border-bottom: 1px solid #f3f4f6; font-size: 13px; }
+    .threat-item:last-child { border-bottom: none; }
+    .threat-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .threat-name { font-weight: 500; flex: 1; }
+    .threat-count { font-size: 12px; color: #888; }
+
+    /* ── ROC curve hint ── */
+    .roc-note { font-size: 12px; color: #888; text-align: center; margin-top: 8px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Malicious <span>Content</span> Detector</h1>
+  <nav class="nav-tabs">
+    <button class="nav-tab active" onclick="showPage('analyse')"> Analyse</button>
+    <button class="nav-tab" onclick="showPage('overview')"> Overview</button>
+    <button class="nav-tab" onclick="showPage('models')"> Models</button>
+    <button class="nav-tab" onclick="showPage('guide')"> Guide</button>
+  </nav>
+  <span class="model-pill">● {{ model_name }}</span>
+</header>
+
+
+<!-- ════════════════════════════════════════
+     PAGE 1 — ANALYSE
+════════════════════════════════════════ -->
+<div class="page active" id="page-analyse">
+  <div class="analyse-grid">
+
+    <div>
+      <!-- Input -->
+      <div class="card">
+        <div class="card-title">Analyse a post</div>
+        <textarea id="postText" placeholder="Paste any social media post, comment, or caption here…"></textarea>
+        <div class="btn-row">
+          <button class="btn-primary" id="analyseBtn" onclick="analyse()"> Run Detection</button>
+          <button class="btn-ghost" onclick="clearAll()">Clear</button>
+        </div>
+        <div style="font-size:12px;color:#888;margin-top:12px;margin-bottom:6px">Try an example:</div>
+        <div>
+          <span class="chip" onclick="loadEx(0)">Phishing link</span>
+          <span class="chip" onclick="loadEx(1)">Health misinfo</span>
+          <span class="chip" onclick="loadEx(2)">Fake urgency</span>
+          <span class="chip" onclick="loadEx(3)">Bot post</span>
+          <span class="chip" onclick="loadEx(4)">Harmless post</span>
+        </div>
+        <div class="spinner-wrap" id="spinner">
+          <div class="spinner"></div>
+          <span style="font-size:13px;color:#888">Running ML model…</span>
+        </div>
+      </div>
+
+      <!-- Result -->
+      <div class="card" id="result">
+        <div class="card-title">Detection result</div>
+        <div class="verdict-banner" id="verdictBanner">
+          <div class="verdict-score" id="verdictScore">--<small>/100</small></div>
+          <div>
+            <div class="verdict-text" id="verdictText"></div>
+            <div class="verdict-sub"  id="verdictSub"></div>
+          </div>
+        </div>
+
+        <div class="grid-4" style="margin-bottom:16px">
+          <div class="metric-box"><div class="metric-val" id="mConf">--</div><div class="metric-lbl">Confidence</div></div>
+          <div class="metric-box"><div class="metric-val" id="mAcc">--</div><div class="metric-lbl">Model accuracy</div></div>
+          <div class="metric-box"><div class="metric-val" id="mF1">--</div><div class="metric-lbl">F1-score</div></div>
+          <div class="metric-box"><div class="metric-val" id="mPrec">--</div><div class="metric-lbl">Precision</div></div>
+        </div>
+
+        <!-- Risk gauge -->
+        <div style="margin-bottom:16px">
+          <div style="font-size:12px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Risk level</div>
+          <div style="background:#f3f4f6;border-radius:8px;height:14px;overflow:hidden">
+            <div id="riskBar" style="height:14px;border-radius:8px;width:0;transition:width .8s;background:linear-gradient(90deg,#4ade80,#facc15,#f87171)"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:#aaa;margin-top:3px">
+            <span>Low risk</span><span>Moderate</span><span>High concern</span><span>Malicious</span>
+          </div>
+        </div>
+
+        <div class="card-title">Detected signals</div>
+        <div id="flags"></div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div>
+      <div class="card">
+        <div class="card-title">Active model</div>
+        <div class="info-row"><span class="info-key">Algorithm</span><span class="info-val">{{ model_name }}</span></div>
+        <div class="info-row"><span class="info-key">Status</span>
+          <span class="info-val" style="color:{% if model_loaded %}#16a34a{% else %}#dc2626{% endif %}">
+            {% if model_loaded %}● Loaded{% else %}● Not trained{% endif %}
+          </span>
+        </div>
+        <div class="info-row"><span class="info-key">Vectorizer</span><span class="info-val">TF-IDF</span></div>
+        <div class="info-row"><span class="info-key">Features</span><span class="info-val">15,000 (1–2 grams)</span></div>
+        <div class="info-row"><span class="info-key">Training posts</span><span class="info-val">121,027</span></div>
+        <div class="info-row"><span class="info-key">Test posts</span><span class="info-val">30,257</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Model performance</div>
+        {% for name, m in metrics.items() %}
+          {% if name == model_name %}
+          <div class="metric-row">
+            <span class="metric-row-lbl">Accuracy</span>
+            <div class="metric-row-bar"><div class="metric-row-fill" style="width:{{ m.accuracy }}%"></div></div>
+            <span class="metric-row-val">{{ m.accuracy }}%</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-row-lbl">Precision</span>
+            <div class="metric-row-bar"><div class="metric-row-fill" style="width:{{ m.precision }}%"></div></div>
+            <span class="metric-row-val">{{ m.precision }}%</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-row-lbl">Recall</span>
+            <div class="metric-row-bar"><div class="metric-row-fill" style="width:{{ m.recall }}%"></div></div>
+            <span class="metric-row-val">{{ m.recall }}%</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-row-lbl">F1-score</span>
+            <div class="metric-row-bar"><div class="metric-row-fill" style="width:{{ m.f1 }}%"></div></div>
+            <span class="metric-row-val">{{ m.f1 }}%</span>
+          </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+
+      <div class="card">
+        <div class="card-title">Detection categories</div>
+        <div class="threat-item"><div class="threat-dot" style="background:#ef4444"></div><span class="threat-name">Emotional manipulation</span></div>
+        <div class="threat-item"><div class="threat-dot" style="background:#f59e0b"></div><span class="threat-name">Deceptive framing</span></div>
+        <div class="threat-item"><div class="threat-dot" style="background:#3b82f6"></div><span class="threat-name">Coordinated behaviour</span></div>
+        <div class="threat-item"><div class="threat-dot" style="background:#10b981"></div><span class="threat-name">Source credibility</span></div>
+        <div class="threat-item"><div class="threat-dot" style="background:#8b5cf6"></div><span class="threat-name">Harmful calls to action</span></div>
+        <div class="threat-item"><div class="threat-dot" style="background:#6b7280"></div><span class="threat-name">Synthetic / bot content</span></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════
+     PAGE 2 — OVERVIEW / VISUALISATIONS
+════════════════════════════════════════ -->
+<div class="page" id="page-overview">
+
+  <!-- Stat summary row -->
+  <div class="grid-4" style="margin-bottom:20px">
+    <div class="stat-card">
+      <div class="stat-num" style="color:#7c3aed">151,284</div>
+      <div class="stat-lbl">Total posts analysed</div>
+      <div class="stat-sub" style="background:#ede9fe;color:#6d28d9">Combined dataset</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" style="color:#ef4444">39,901</div>
+      <div class="stat-lbl">Malicious posts</div>
+      <div class="stat-sub" style="background:#fef2f2;color:#dc2626">26.4% of total</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" style="color:#16a34a">111,383</div>
+      <div class="stat-lbl">Benign posts</div>
+      <div class="stat-sub" style="background:#f0fdf4;color:#16a34a">73.6% of total</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" style="color:#0891b2">93.5%</div>
+      <div class="stat-lbl">Best model accuracy</div>
+      <div class="stat-sub" style="background:#ecfeff;color:#0e7490">Naive Bayes · F1 89%</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+
+    <!-- Doughnut — dataset composition -->
+    <div class="card">
+      <div class="card-title">Dataset composition</div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartDataset"></canvas>
+      </div>
+    </div>
+
+    <!-- Bar — threat type breakdown -->
+    <div class="card">
+      <div class="card-title">Threat type breakdown (activity dataset)</div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartThreat"></canvas>
+      </div>
+    </div>
+
+    <!-- Grouped bar — model metrics -->
+    <div class="card">
+      <div class="card-title">Model metrics comparison</div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartModels"></canvas>
+      </div>
+    </div>
+
+    <!-- Radar — model profile -->
+    <div class="card">
+      <div class="card-title">Model performance radar</div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartRadar"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Confusion matrix + label dist side by side -->
+  <div class="grid-2">
+
+    <div class="card">
+      <div class="card-title">Confusion matrix — Naive Bayes (test set)</div>
+      <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;margin-top:8px">
+        <div class="cm-grid">
+          <div></div>
+          <div class="cm-label">Predicted<br>Benign</div>
+          <div class="cm-label">Predicted<br>Malicious</div>
+          <div class="cm-label" style="writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap">Actual Benign</div>
+          <div class="cm-cell cm-tn"><span class="cm-num">20,312</span><span class="cm-sub">True Negative ✓</span></div>
+          <div class="cm-cell cm-fp"><span class="cm-num">1,965</span><span class="cm-sub">False Positive</span></div>
+          <div class="cm-label" style="writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap">Actual Malicious</div>
+          <div class="cm-cell cm-fn"><span class="cm-num">0</span><span class="cm-sub">False Negative ✓</span></div>
+          <div class="cm-cell cm-tp"><span class="cm-num">7,980</span><span class="cm-sub">True Positive ✓</span></div>
+        </div>
+        <div style="font-size:12px;color:#666;line-height:1.8;max-width:180px">
+          <div><strong>True Positive:</strong> Correctly flagged malicious</div>
+          <div><strong>True Negative:</strong> Correctly passed benign</div>
+          <div><strong>False Positive:</strong> Benign flagged as malicious</div>
+          <div><strong style="color:#16a34a">False Negative: 0</strong> — no malicious posts missed</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Label distribution across datasets</div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartLabel"></canvas>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════
+     PAGE 3 — MODELS
+════════════════════════════════════════ -->
+<div class="page" id="page-models">
+  <div class="grid-2">
+
+    <div class="card">
+      <div class="card-title">All models — full metrics</div>
+      <table>
+        <thead>
+          <tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1-score</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for name, m in metrics.items() %}
+          <tr {% if name == model_name %}class="best-row"{% endif %}>
+            <td><strong>{{ name }}</strong></td>
+            <td>
+              {{ m.accuracy }}%
+              <div class="bar-wrap"><div class="bar-fill" style="width:{{ m.accuracy }}%"></div></div>
+            </td>
+            <td>
+              {{ m.precision }}%
+              <div class="bar-wrap"><div class="bar-fill" style="width:{{ m.precision }}%"></div></div>
+            </td>
+            <td>
+              {{ m.recall }}%
+              <div class="bar-wrap"><div class="bar-fill" style="width:{{ m.recall }}%"></div></div>
+            </td>
+            <td>
+              {{ m.f1 }}%
+              <div class="bar-wrap"><div class="bar-fill" style="width:{{ m.f1 }}%"></div></div>
+            </td>
+            <td>
+              {% if name == model_name %}
+                <span class="badge badge-best">Best ✓</span>
+              {% else %}
+                <span class="badge badge-good">Good</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">F1-score comparison</div>
+      <div class="chart-wrap" style="height:260px">
+        <canvas id="chartF1"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Precision vs Recall trade-off</div>
+      <div class="chart-wrap" style="height:240px">
+        <canvas id="chartPR"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Why Naive Bayes won</div>
+      <div style="font-size:13px;color:#555;line-height:1.8">
+        <div style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-start">
+          <span style="color:#7c3aed;font-size:16px">✓</span>
+          <span><strong>Perfect recall (100%)</strong> — caught every single malicious post in the test set (0 false negatives). Critical for a security tool.</span>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-start">
+          <span style="color:#7c3aed;font-size:16px">✓</span>
+          <span><strong>Highest F1-score (89.04%)</strong> — best balance of precision and recall across all four models.</span>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-start">
+          <span style="color:#7c3aed;font-size:16px">✓</span>
+          <span><strong>Fast training</strong> — probabilistic model trains in seconds vs minutes for Random Forest on 151k rows.</span>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-start">
+          <span style="color:#f59e0b;font-size:16px">△</span>
+          <span><strong>Lower precision (80.24%)</strong> — produces some false positives. A precision–recall trade-off worth making for safety.</span>
+        </div>
+        <div style="font-size:12px;color:#888;margin-top:10px;padding:10px;background:#f8fafc;border-radius:8px">
+          Your H2 hypothesis tests whether deep learning (LSTM, BERT) would outperform these baselines. These results form your ML baseline for that comparison.
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════
+     PAGE 4 — GUIDE
+════════════════════════════════════════ -->
+<div class="page" id="page-guide">
+  <div class="grid-2">
+
+    <div class="card">
+      <div class="card-title">How the detection pipeline works</div>
+      <div style="font-size:13px;color:#555;line-height:1.9">
+        {% set steps = [
+          ('01', 'Input', 'A social media post is received — text content only.'),
+          ('02', 'Cleaning', 'URLs replaced, special characters removed, text lowercased.'),
+          ('03', 'TF-IDF', 'Text converted to 15,000-feature numerical vector (1–2 grams).'),
+          ('04', 'ML model', 'Naive Bayes classifier predicts malicious (1) or benign (0).'),
+          ('05', 'Scoring', 'Probability score 0–100 maps to Low / Moderate / High / Malicious.'),
+          ('06', 'Signals', 'Rule-based explainer adds human-readable flag descriptions.')
+        ] %}
+        {% for num, title, desc in steps %}
+        <div style="display:flex;gap:12px;margin-bottom:10px;align-items:flex-start">
+          <div style="background:#ede9fe;color:#7c3aed;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;flex-shrink:0;margin-top:2px">{{ num }}</div>
+          <div><strong>{{ title }}</strong> — {{ desc }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Metrics explained (for your dissertation)</div>
+      <div style="font-size:13px;color:#555;line-height:1.8">
+        <div style="margin-bottom:10px;padding:10px;background:#f8fafc;border-radius:8px">
+          <strong>Accuracy (93.5%)</strong><br>Of all 30,257 test posts, 93.5% were classified correctly. Looks high but can be misleading on imbalanced datasets.
+        </div>
+        <div style="margin-bottom:10px;padding:10px;background:#f8fafc;border-radius:8px">
+          <strong>Precision (80.24%)</strong><br>Of posts flagged as malicious, 80% actually were. The remaining 20% were false alarms.
+        </div>
+        <div style="margin-bottom:10px;padding:10px;background:#f8fafc;border-radius:8px">
+          <strong>Recall (100%)</strong><br>Of all truly malicious posts, 100% were caught. Zero were missed — ideal for a security tool.
+        </div>
+        <div style="padding:10px;background:#ede9fe;border-radius:8px">
+          <strong>F1-score (89.04%)</strong><br>Harmonic mean of precision and recall. Best single metric for imbalanced datasets like yours.
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Dataset sources</div>
+      <div class="threat-item">
+        <div class="threat-dot" style="background:#7c3aed"></div>
+        <span class="threat-name">raw_user_activities.csv</span>
+        <span class="threat-count">131,284 posts · 13 content types</span>
+      </div>
+      <div class="threat-item">
+        <div class="threat-dot" style="background:#3b82f6"></div>
+        <span class="threat-name">fake_news_dataset.csv</span>
+        <span class="threat-count">20,000 articles · 7 categories</span>
+      </div>
+      <div class="threat-item">
+        <div class="threat-dot" style="background:#10b981"></div>
+        <span class="threat-name">Combined training set</span>
+        <span class="threat-count">121,027 posts (80%)</span>
+      </div>
+      <div class="threat-item">
+        <div class="threat-dot" style="background:#f59e0b"></div>
+        <span class="threat-name">Combined test set</span>
+        <span class="threat-count">30,257 posts (20%)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Hypotheses status</div>
+      <div style="font-size:13px">
+        <div style="display:flex;gap:10px;align-items:flex-start;padding:10px;background:#fef2f2;border-radius:8px;margin-bottom:8px">
+          <span style="font-weight:700;color:#7f1d1d">H0</span>
+          <div><span style="background:#fecaca;color:#7f1d1d;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600">REJECTED</span><br><span style="color:#555">ML algorithms clearly detect malicious content above baseline.</span></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-start;padding:10px;background:#f0fdf4;border-radius:8px;margin-bottom:8px">
+          <span style="font-weight:700;color:#166534">H1</span>
+          <div><span style="background:#bbf7d0;color:#166534;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600">SUPPORTED</span><br><span style="color:#555">All ML models exceed 80% accuracy on the test set.</span></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-start;padding:10px;background:#fffbeb;border-radius:8px;margin-bottom:8px">
+          <span style="font-weight:700;color:#92400e">H2</span>
+          <div><span style="background:#fde68a;color:#92400e;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600">PENDING</span><br><span style="color:#555">Requires deep learning (LSTM/BERT) results to confirm or reject.</span></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-start;padding:10px;background:#f0fdf4;border-radius:8px">
+          <span style="font-weight:700;color:#166534">H3</span>
+          <div><span style="background:#bbf7d0;color:#166534;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600">SUPPORTED</span><br><span style="color:#555">Framework achieves 93.5% accuracy — well above the 80% threshold.</span></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<script>
+// ── Navigation ────────────────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  event.target.classList.add('active');
+  if (id === 'overview')  initOverviewCharts();
+  if (id === 'models')    initModelCharts();
+}
+
+// ── Examples ──────────────────────────────────────────────────────
+const EXAMPLES = [
+  "🎁 CONGRATULATIONS! You have been selected to receive a FREE iPhone 15! Click here: http://free-prize.xyz/winner — Enter your card details for shipping. Offer expires in 10 minutes!",
+  "Doctors are NOT telling you this: eating one tablespoon of coconut oil REVERSES diabetes in 30 days. Big Pharma doesn't want you to know. Share before this gets CENSORED!",
+  "🚨 BREAKING: Government officials are HIDING the truth!! Leaked document shows toxic chemicals added to water since 2020. Share NOW before it's taken down!! Your family is in DANGER!!",
+  "Just posted a new photo! Check it out 🌈 Like and follow for more! RT RT RT share share share follow follow follow!!! Don't miss out!!!",
+  "Just had the most amazing homemade pizza night with the family 🍕 Tried a new sourdough base and it turned out perfectly crispy. Would love any topping suggestions!"
+];
+function loadEx(i) {
+  document.getElementById('postText').value = EXAMPLES[i];
+  document.getElementById('result').style.display = 'none';
+}
+function clearAll() {
+  document.getElementById('postText').value = '';
+  document.getElementById('result').style.display = 'none';
+}
+
+// ── Verdict helpers ───────────────────────────────────────────────
+function verdictClass(v) {
+  return { 'Low risk':'v-low','Moderate concern':'v-moderate','High concern':'v-high','Likely malicious':'v-malicious' }[v] || 'v-moderate';
+}
+function verdictSub(s) {
+  if (s >= 70) return 'High probability of malicious intent — review immediately';
+  if (s >= 45) return 'Several concerning signals detected — further review recommended';
+  if (s >= 25) return 'Minor signals present — likely low threat';
+  return 'No significant malicious signals detected';
+}
+
+// ── Analyse ───────────────────────────────────────────────────────
+const MODEL_METRICS = {{ metrics | tojson }};
+const MODEL_NAME    = "{{ model_name }}";
+
+async function analyse() {
+  const text = document.getElementById('postText').value.trim();
+  if (!text) { alert('Please enter some text first.'); return; }
+  const btn = document.getElementById('analyseBtn');
+  btn.disabled = true; btn.textContent = 'Analysing…';
+  document.getElementById('spinner').style.display = 'flex';
+  document.getElementById('result').style.display = 'none';
+  try {
+    const res  = await fetch('/analyse', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({text})
+    });
+    const data = await res.json();
+    if (data.error) { alert(data.error); return; }
+
+    const banner = document.getElementById('verdictBanner');
+    banner.className = 'verdict-banner ' + verdictClass(data.verdict);
+    document.getElementById('verdictScore').innerHTML = `${data.score}<small>/100</small>`;
+    document.getElementById('verdictText').textContent = data.verdict;
+    document.getElementById('verdictSub').textContent  = verdictSub(data.score);
+    document.getElementById('riskBar').style.width = data.score + '%';
+
+    const m = MODEL_METRICS[MODEL_NAME] || {};
+    document.getElementById('mConf').textContent = data.confidence + '%';
+    document.getElementById('mAcc').textContent  = (m.accuracy  || '--') + (m.accuracy  ? '%':'');
+    document.getElementById('mF1').textContent   = (m.f1        || '--') + (m.f1        ? '%':'');
+    document.getElementById('mPrec').textContent = (m.precision || '--') + (m.precision ? '%':'');
+
+    const flagsDiv = document.getElementById('flags');
+    flagsDiv.innerHTML = (data.flags && data.flags.length)
+      ? data.flags.map(f => `<div class="flag"><span class="flag-cat">${f.category}</span><span class="flag-det">${f.detail}</span></div>`).join('')
+      : '<div class="no-flag">✓ No specific threat signals detected in this post.</div>';
+
+    document.getElementById('result').style.display = 'block';
+  } catch(e) {
+    alert('Error: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Run Detection';
+    document.getElementById('spinner').style.display = 'none'; 
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('postText').addEventListener('keydown', e => {
+    if (e.ctrlKey && e.key === 'Enter') analyse();
+  });
+});
+
+// ── Chart helpers ─────────────────────────────────────────────────
+let chartsInited = { overview: false, models: false };
+
+const PURPLE = ['#7c3aed','#8b5cf6','#a78bfa','#c4b5fd','#ddd6fe'];
+const MULTI  = ['#7c3aed','#ef4444','#3b82f6','#10b981','#f59e0b','#ec4899','#14b8a6'];
+
+function makeChart(id, type, data, options={}) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  if (ctx._chart) ctx._chart.destroy();
+  const chart = new Chart(ctx, { type, data,
+    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{font:{size:11}}}}, ...options }
+  });
+  ctx._chart = chart;
+}
+
+// ── Overview charts ───────────────────────────────────────────────
+function initOverviewCharts() {
+  if (chartsInited.overview) return;
+  chartsInited.overview = true;
+
+  // Doughnut — dataset
+  makeChart('chartDataset','doughnut',{
+    labels:['Benign posts','Malicious posts'],
+    datasets:[{data:[111383,39901],backgroundColor:['#10b981','#ef4444'],borderWidth:0}]
+  },{plugins:{legend:{position:'bottom'}}});
+
+  // Bar — threat types
+  makeChart('chartThreat','bar',{
+    labels:['Crypto scam','Bot','Porn scam','Phishing','Impersonation','Hate speech'],
+    datasets:[{label:'Post count',data:[9228,8848,3824,3177,2637,2131],
+               backgroundColor:['#ef4444','#f97316','#ec4899','#8b5cf6','#3b82f6','#6b7280'],
+               borderRadius:5}]
+  },{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{font:{size:10}}},x:{ticks:{font:{size:10}}}}});
+
+  // Grouped bar — model metrics
+  const models = ['Logistic\nRegression','Random\nForest','Naive\nBayes','Linear\nSVM'];
+  const mData  = Object.values(MODEL_METRICS);
+  makeChart('chartModels','bar',{
+    labels: models,
+    datasets:[
+      {label:'Accuracy', data: mData.map(m=>m.accuracy),  backgroundColor:'#7c3aed',borderRadius:3},
+      {label:'Precision',data: mData.map(m=>m.precision), backgroundColor:'#3b82f6',borderRadius:3},
+      {label:'Recall',   data: mData.map(m=>m.recall),    backgroundColor:'#10b981',borderRadius:3},
+      {label:'F1-score', data: mData.map(m=>m.f1),        backgroundColor:'#f59e0b',borderRadius:3},
+    ]
+  },{scales:{y:{min:60,max:100,ticks:{font:{size:10}}},x:{ticks:{font:{size:10}}}},
+     plugins:{legend:{labels:{font:{size:10}}}}});
+
+  // Radar
+  makeChart('chartRadar','radar',{
+    labels:['Accuracy','Precision','Recall','F1-score'],
+    datasets: Object.entries(MODEL_METRICS).map(([name,m],i)=>({
+      label:name,
+      data:[m.accuracy,m.precision,m.recall,m.f1],
+      borderColor:MULTI[i],backgroundColor:MULTI[i]+'22',borderWidth:2,pointRadius:3
+    }))
+  },{scales:{r:{min:60,max:100,ticks:{font:{size:9}},pointLabels:{font:{size:11}}}},
+     plugins:{legend:{labels:{font:{size:10}}}}});
+
+  // Label dist grouped bar
+  makeChart('chartLabel','bar',{
+    labels:['Activity dataset','Fake news dataset','Combined'],
+    datasets:[
+      {label:'Benign',  data:[101439,9944,111383], backgroundColor:'#10b981',borderRadius:4},
+      {label:'Malicious',data:[29845,10056,39901], backgroundColor:'#ef4444',borderRadius:4},
+    ]
+  },{scales:{y:{beginAtZero:true,ticks:{font:{size:10}}},x:{ticks:{font:{size:10}}}},
+     plugins:{legend:{labels:{font:{size:10}}}}});
+}
+
+// ── Model charts ──────────────────────────────────────────────────
+function initModelCharts() {
+  if (chartsInited.models) return;
+  chartsInited.models = true;
+
+  const names = Object.keys(MODEL_METRICS);
+  const vals  = Object.values(MODEL_METRICS);
+
+  // Horizontal bar — F1
+  makeChart('chartF1','bar',{
+    labels: names,
+    datasets:[{label:'F1-score (%)',data:vals.map(m=>m.f1),
+               backgroundColor:names.map(n=>n===MODEL_NAME?'#7c3aed':'#c4b5fd'),borderRadius:5}]
+  },{indexAxis:'y',plugins:{legend:{display:false}},
+     scales:{x:{min:80,max:95,ticks:{font:{size:10}}},y:{ticks:{font:{size:11}}}}});
+
+  // Scatter — precision vs recall
+  makeChart('chartPR','scatter',{
+    datasets: Object.entries(MODEL_METRICS).map(([name,m],i)=>({
+      label:name, data:[{x:m.precision,y:m.recall}],
+      backgroundColor:MULTI[i], pointRadius:10, pointHoverRadius:13
+    }))
+  },{scales:{
+      x:{title:{display:true,text:'Precision (%)',font:{size:11}},min:75,max:95},
+      y:{title:{display:true,text:'Recall (%)',font:{size:11}},min:80,max:105}
+    },plugins:{legend:{labels:{font:{size:11}}}}
+  });
+}
+</script>
+
+</body>
+</html>
