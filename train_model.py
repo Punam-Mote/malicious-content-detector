@@ -76,7 +76,7 @@ df_activity.columns = ['text', 'label']
 
 df_news['label'] = (df_news['label'] == 'fake').astype(int)
 df_news['text']  = df_news['title'].fillna('') + ' ' + df_news['text'].fillna('')
-df_news = df_news[['text', 'label']].dropna()
+df_news = df_news[['text', 'label']].dropna() 
 
 df = pd.concat([df_activity, df_news], ignore_index=True).sample(frac=1, random_state=42)
 df['text'] = df['text'].astype(str).str.strip()

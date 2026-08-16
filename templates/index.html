@@ -236,6 +236,10 @@
 
         <div class="card-title">Detected signals</div>
         <div id="flags"></div>
+
+        <div class="btn-row" style="margin-top:16px">
+          <button class="btn-ghost" id="exportBtn" onclick="exportPdf()">⬇ Export PDF report</button>
+        </div>
       </div>
     </div>
 
@@ -664,6 +668,39 @@ async function analyse() {
   } finally {
     btn.disabled = false; btn.textContent = 'Run Detection';
     document.getElementById('spinner').style.display = 'none'; 
+  }
+}
+
+// ── PDF export ──────────────────────────────────────────────────
+async function exportPdf() {
+  const text = document.getElementById('postText').value.trim();
+  if (!text) { alert('Please run detection on a post first.'); return; }
+
+  const btn = document.getElementById('exportBtn');
+  btn.disabled = true; btn.textContent = 'Generating…';
+  try {
+    const res = await fetch('/report', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text})
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error || 'Could not generate report.');
+      return;
+    }
+    const blob = await res.blob();
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url;
+    a.download = 'malicious_content_report.pdf';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert('Error: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '⬇ Export PDF report';
   }
 }
 
