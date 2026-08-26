@@ -299,6 +299,47 @@
     </div>
 
   </div>
+
+  <!-- Batch CSV screening -->
+  <div class="card" style="margin-top:20px">
+    <div class="card-title">Batch CSV screening</div>
+    <div style="font-size:13px;color:#888;margin-bottom:12px">
+      Upload a CSV with a <code>text</code> (or <code>content</code>/<code>post</code>) column. Each row is run through the model — capped at 500 rows per upload.
+    </div>
+    <div class="btn-row">
+      <input type="file" id="csvFile" accept=".csv" style="font-size:13px">
+      <button class="btn-primary" id="batchBtn" onclick="analyseBatch()">Screen CSV</button>
+      <button class="btn-ghost" id="downloadBatchBtn" style="display:none" onclick="downloadBatchCsv()">⬇ Download results CSV</button>
+    </div>
+    <div class="spinner-wrap" id="batchSpinner" style="display:none">
+      <div class="spinner"></div>
+      <span style="font-size:13px;color:#888">Screening rows…</span>
+    </div>
+
+    <div id="batchResult" style="display:none;margin-top:16px">
+      <div class="grid-4" style="margin-bottom:16px">
+        <div class="metric-box"><div class="metric-val" id="bTotal">--</div><div class="metric-lbl">Rows screened</div></div>
+        <div class="metric-box"><div class="metric-val" id="bMalicious">--</div><div class="metric-lbl">Flagged malicious</div></div>
+        <div class="metric-box"><div class="metric-val" id="bBenign">--</div><div class="metric-lbl">Benign</div></div>
+        <div class="metric-box"><div class="metric-val" id="bAvg">--</div><div class="metric-lbl">Average score</div></div>
+      </div>
+      <div id="batchNote" style="font-size:12px;color:#a16207;margin-bottom:10px"></div>
+      <div style="max-height:360px;overflow-y:auto;border:1px solid #eee;border-radius:8px">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead style="position:sticky;top:0;background:#fafafa">
+            <tr>
+              <th style="text-align:left;padding:8px 10px;border-bottom:1px solid #eee">Post</th>
+              <th style="text-align:left;padding:8px 10px;border-bottom:1px solid #eee">Verdict</th>
+              <th style="text-align:right;padding:8px 10px;border-bottom:1px solid #eee">Score</th>
+            </tr>
+          </thead>
+          <tbody id="batchTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  </div>
 </div>
 
 
@@ -327,7 +368,7 @@
     <div class="stat-card">
       <div class="stat-num" style="color:#0891b2">93.5%</div>
       <div class="stat-lbl">Best model accuracy</div>
-      <div class="stat-sub" style="background:#ecfeff;color:#0e7490">Naive Bayes · F1 89%</div>
+      <div class="stat-sub" style="background:#ecfeff;color:#0e7490">· F1 89%</div>
     </div>
   </div>
 
@@ -371,7 +412,7 @@
   <div class="grid-2">
 
     <div class="card">
-      <div class="card-title">Confusion matrix — Naive Bayes (test set)</div>
+      <div class="card-title">Confusion matrix (test set)</div>
       <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;margin-top:8px">
         <div class="cm-grid">
           <div></div>
@@ -464,7 +505,7 @@
     </div>
 
     <div class="card">
-      <div class="card-title">Why Naive Bayes won</div>
+      <div class="card-title">Why This Model?</div>
       <div style="font-size:13px;color:#555;line-height:1.8">
         <div style="display:flex;gap:8px;margin-bottom:10px;align-items:flex-start">
           <span style="color:#7c3aed;font-size:16px">✓</span>
@@ -483,7 +524,7 @@
           <span><strong>Lower precision (80.24%)</strong> — produces some false positives. A precision–recall trade-off worth making for safety.</span>
         </div>
         <div style="font-size:12px;color:#888;margin-top:10px;padding:10px;background:#f8fafc;border-radius:8px">
-          Your H2 hypothesis tests whether deep learning (LSTM, BERT) would outperform these baselines. These results form your ML baseline for that comparison.
+           H2 hypothesis tests whether deep learning (LSTM, BERT) would outperform these baselines. These results form ML baseline for that comparison.
         </div>
       </div>
     </div>
@@ -519,7 +560,7 @@
     </div>
 
     <div class="card">
-      <div class="card-title">Metrics explained (for your dissertation)</div>
+      <div class="card-title">Metrics explained</div>
       <div style="font-size:13px;color:#555;line-height:1.8">
         <div style="margin-bottom:10px;padding:10px;background:#f8fafc;border-radius:8px">
           <strong>Accuracy (93.5%)</strong><br>Of all 30,257 test posts, 93.5% were classified correctly. Looks high but can be misleading on imbalanced datasets.
@@ -531,7 +572,7 @@
           <strong>Recall (100%)</strong><br>Of all truly malicious posts, 100% were caught. Zero were missed — ideal for a security tool.
         </div>
         <div style="padding:10px;background:#ede9fe;border-radius:8px">
-          <strong>F1-score (89.04%)</strong><br>Harmonic mean of precision and recall. Best single metric for imbalanced datasets like yours.
+          <strong>F1-score (89.04%)</strong><br>Harmonic mean of precision and recall. Best single metric for imbalanced datasets.
         </div>
       </div>
     </div>
@@ -573,7 +614,7 @@
         </div>
         <div style="display:flex;gap:10px;align-items:flex-start;padding:10px;background:#fffbeb;border-radius:8px;margin-bottom:8px">
           <span style="font-weight:700;color:#92400e">H2</span>
-          <div><span style="background:#fde68a;color:#92400e;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600">PENDING</span><br><span style="color:#555">Requires deep learning (LSTM/BERT) results to confirm or reject.</span></div>
+          <div><span style="background:#fde68a;color:#92400e;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600">REJECTED</span><br><span style="color:#555">Requires deep learning (LSTM/BERT) results to confirm or reject.</span></div>
         </div>
         <div style="display:flex;gap:10px;align-items:flex-start;padding:10px;background:#f0fdf4;border-radius:8px">
           <span style="font-weight:700;color:#166534">H3</span>
@@ -601,7 +642,7 @@ function showPage(id) {
 const EXAMPLES = [
   "🎁 CONGRATULATIONS! You have been selected to receive a FREE iPhone 15! Click here: http://free-prize.xyz/winner — Enter your card details for shipping. Offer expires in 10 minutes!",
   "Doctors are NOT telling you this: eating one tablespoon of coconut oil REVERSES diabetes in 30 days. Big Pharma doesn't want you to know. Share before this gets CENSORED!",
-  "🚨 BREAKING: Government officials are HIDING the truth!! Leaked document shows toxic chemicals added to water since 2020. Share NOW before it's taken down!! Your family is in DANGER!!",
+  "🚨 BREAKING NEWS: URGENT ACTION REQUIRED: Government officials are HIDING the truth. Leaked document shows toxic chemicals added to water since 2020. Share NOW before it's taken down Your family is in DANGER. ⚠️ ⚠️ ⚠️",
   "Just posted a new photo! Check it out 🌈 Like and follow for more! RT RT RT share share share follow follow follow!!! Don't miss out!!!",
   "Just had the most amazing homemade pizza night with the family 🍕 Tried a new sourdough base and it turned out perfectly crispy. Would love any topping suggestions!"
 ];
@@ -702,6 +743,81 @@ async function exportPdf() {
   } finally {
     btn.disabled = false; btn.textContent = '⬇ Export PDF report';
   }
+}
+
+// ── Batch CSV screening ─────────────────────────────────────────
+let lastBatchResults = null;
+
+function verdictBatchColor(v) {
+  return { 'Low risk':'#16a34a','Moderate concern':'#ca8a04','High concern':'#ea580c','Likely malicious':'#dc2626' }[v] || '#888';
+}
+
+async function analyseBatch() {
+  const fileInput = document.getElementById('csvFile');
+  const file = fileInput.files[0];
+  if (!file) { alert('Please choose a CSV file first.'); return; }
+
+  const btn = document.getElementById('batchBtn');
+  btn.disabled = true; btn.textContent = 'Screening…';
+  document.getElementById('batchSpinner').style.display = 'flex';
+  document.getElementById('batchResult').style.display = 'none';
+  document.getElementById('downloadBatchBtn').style.display = 'none';
+
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch('/analyse-batch', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (data.error) { alert(data.error); return; }
+
+    lastBatchResults = data;
+    const s = data.summary;
+    document.getElementById('bTotal').textContent = s.total_posts;
+    document.getElementById('bMalicious').textContent = s.malicious_count;
+    document.getElementById('bBenign').textContent = s.benign_count;
+    document.getElementById('bAvg').textContent = s.average_score;
+
+    const noteEl = document.getElementById('batchNote');
+    noteEl.textContent = data.truncated
+      ? `Only the first ${data.max_rows} rows were screened (file had more). Column used: "${data.text_column_used}".`
+      : `Column used: "${data.text_column_used}".`;
+
+    const tbody = document.getElementById('batchTableBody');
+    tbody.innerHTML = data.individual.map(r => `
+      <tr>
+        <td style="padding:7px 10px;border-bottom:1px solid #f3f4f6;max-width:480px">${(r.text || '').replace(/</g,'&lt;')}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #f3f4f6;color:${verdictBatchColor(r.verdict)};font-weight:600">${r.verdict}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #f3f4f6;text-align:right">${r.score}</td>
+      </tr>
+    `).join('');
+
+    document.getElementById('batchResult').style.display = 'block';
+    document.getElementById('downloadBatchBtn').style.display = 'inline-block';
+  } catch (e) {
+    alert('Error: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Screen CSV';
+    document.getElementById('batchSpinner').style.display = 'none';
+  }
+}
+
+function downloadBatchCsv() {
+  if (!lastBatchResults) return;
+  const rows = [['text', 'verdict', 'score', 'confidence', 'is_malicious']];
+  lastBatchResults.individual.forEach(r => {
+    const safeText = '"' + (r.text || '').replace(/"/g, '""') + '"';
+    rows.push([safeText, r.verdict, r.score, r.confidence, r.is_malicious]);
+  });
+  const csvContent = rows.map(row => row.join(',')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'batch_screening_results.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

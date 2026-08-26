@@ -10,8 +10,9 @@ Then open:  http://127.0.0.1:5000
 """
 
 from flask import Flask, render_template, request, jsonify, send_file
-from model import analyse_post, get_model_metrics, build_pdf_report, MODEL_NAME, MODEL_LOADED
+from model import analyse_post, analyse_batch, get_model_metrics, build_pdf_report, MODEL_NAME, MODEL_LOADED
 import io
+import csv
 
 app = Flask(__name__)
 
@@ -38,6 +39,49 @@ def analyse():
 @app.route('/metrics')
 def metrics():
     return jsonify(get_model_metrics())
+
+
+MAX_BATCH_ROWS = 500  # keeps a single upload from hanging the dev server
+
+
+@app.route('/analyse-batch', methods=['POST'])
+def analyse_batch_route():
+    file = request.files.get('file')
+    if not file or not file.filename:
+        return jsonify({'error': 'No file uploaded'}), 400
+    if not file.filename.lower().endswith('.csv'):
+        return jsonify({'error': 'Please upload a .csv file'}), 400
+
+    try:
+        stream = io.StringIO(file.stream.read().decode('utf-8', errors='replace'))
+        reader = csv.DictReader(stream)
+        if not reader.fieldnames:
+            return jsonify({'error': 'CSV has no header row'}), 400
+
+        # Accept whichever of these column names is present; fall back to
+        # the first column so arbitrary single-column CSVs still work.
+        candidates = ['text', 'content', 'post', 'message', 'body']
+        text_col = next((c for c in candidates if c in reader.fieldnames), reader.fieldnames[0])
+
+        rows = list(reader)
+    except Exception:
+        return jsonify({'error': 'Could not parse the CSV file'}), 400
+
+    if not rows:
+        return jsonify({'error': 'CSV has no data rows'}), 400
+
+    truncated = len(rows) > MAX_BATCH_ROWS
+    rows = rows[:MAX_BATCH_ROWS]
+
+    texts = [(r.get(text_col) or '').strip() for r in rows]
+    result = analyse_batch(texts)
+    if result.get('error'):
+        return jsonify(result), 400
+
+    result['text_column_used'] = text_col
+    result['truncated'] = truncated
+    result['max_rows'] = MAX_BATCH_ROWS
+    return jsonify(result)
 
 
 @app.route('/report', methods=['POST'])

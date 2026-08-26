@@ -178,7 +178,7 @@ def analyse_post(text: str) -> dict:
     confidence = round(max(mal_prob, 1 - mal_prob) * 100, 1)
 
     if risk_score >= 70:
-        verdict = 'Likely malicious'
+        verdict = 'Malicious'
     elif risk_score >= 45:
         verdict = 'High concern'
     elif risk_score >= 25:
